@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>2 Player Shooting Game</title>
+<style>
+  body {
+    margin: 0; 
+    font-family: Arial, sans-serif;
+    background: #DEAA79;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    color: white;
+    user-select: none;
+  }
+  #gameCanvas {
+    background: #FFE6A9;
+    display: block;
+    border: 2px solid #333;
+    border-radius: 6px;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas" width="800" height="500"></canvas>
+
+<script>
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+
+  let gameStarted = false;
+  let gameOver = false;
+  let roundOver = false;
+
+  const maxHealth = 3;
+
+  // Scores
+  let score1 = 0;
+  let score2 = 0;
+
+  const player1 = {
+    x: 200,
+    y: canvas.height / 2 - 15,
+    size: 30,
+    color: 'green',
+    health: maxHealth,
+    speed: 4,
+    canShoot: true
+  };
+
+  const player2 = {
+    x: 600,
+    y: canvas.height / 2,
+    radius: 20,
+    color: 'orange',
+    health: maxHealth,
+    speed: 4,
+    canShoot: true
+  };
+
+  // Store original sizes for 10% growth
+  const originalPlayer1Size = player1.size;
+  const originalPlayer2Radius = player2.radius;
+
+  // Track wins for growth
+  let wins1 = 0;
+  let wins2 = 0;
+
+  const bullets1 = [];
+  const bullets2 = [];
+  const bulletSpeed = 7;
+  const keys = {};
+
+  window.addEventListener('keydown', (e) => {
+    keys[e.key.toLowerCase()] = true;
+  });
+
+  window.addEventListener('keyup', (e) => {
+    keys[e.key.toLowerCase()] = false;
+  });
+
+  function createBullet(fromPlayer) {
+    if (!gameStarted || gameOver) return;
+    if (fromPlayer === 1 && player1.canShoot) {
+      bullets1.push({
+        x: player1.x + player1.size,
+        y: player1.y + player1.size / 2,
+        radius: 5,
+        speedX: bulletSpeed,
+        color: 'green',
+      });
+      player1.canShoot = false;
+      setTimeout(() => player1.canShoot = true, 500);
+    } else if (fromPlayer === 2 && player2.canShoot) {
+      bullets2.push({
+        x: player2.x - player2.radius,
+        y: player2.y,
+        radius: 5,
+        speedX: -bulletSpeed,
+        color: 'orange',
+      });
+      player2.canShoot = false;
+      setTimeout(() => player2.canShoot = true, 500);
+    }
+  }
+
+  canvas.addEventListener('click', () => {
+    if (!gameStarted) {
+      startGame();
+    } else if (gameOver) {
+      nextRound();
+    } else {
+      createBullet(2);
+    }
+  });
+
+  function updateBullets() {
+    for (let i = bullets1.length - 1; i >= 0; i--) {
+      let b = bullets1[i];
+      b.x += b.speedX;
+      const dx = b.x - player2.x;
+      const dy = b.y - player2.y;
+      if (Math.sqrt(dx * dx + dy * dy) < b.radius + player2.radius) {
+        player2.health -= 0.5;
+        if (player2.health < 0) player2.health = 0;
+        bullets1.splice(i, 1);
+        continue;
+      }
+      if (b.x > canvas.width) bullets1.splice(i, 1);
+    }
+
+    for (let i = bullets2.length - 1; i >= 0; i--) {
+      let b = bullets2[i];
+      b.x += b.speedX;
+      if (b.x - b.radius < player1.x + player1.size &&
+          b.x + b.radius > player1.x &&
+          b.y > player1.y &&
+          b.y < player1.y + player1.size) {
+        player1.health -= 0.5;
+        if (player1.health < 0) player1.health = 0;
+        bullets2.splice(i, 1);
+        continue;
+      }
+      if (b.x < 0) bullets2.splice(i, 1);
+    }
+  }
+
+  function updatePlayers() {
+    if (!gameStarted || gameOver) return;
+
+    if (keys['w']) player1.y -= player1.speed;
+    if (keys['s']) player1.y += player1.speed;
+    if (keys['a']) player1.x -= player1.speed;
+    if (keys['d']) player1.x += player1.speed;
+
+    player1.x = Math.max(0, Math.min(canvas.width - player1.size, player1.x));
+    player1.y = Math.max(0, Math.min(canvas.height - player1.size, player1.y));
+
+    if (keys[' ']) createBullet(1);
+
+    if (keys['arrowup']) player2.y -= player2.speed;
+    if (keys['arrowdown']) player2.y += player2.speed;
+    if (keys['arrowleft']) player2.x -= player2.speed;
+    if (keys['arrowright']) player2.x += player2.speed;
+
+    player2.x = Math.max(player2.radius, Math.min(canvas.width - player2.radius, player2.x));
+    player2.y = Math.max(player2.radius, Math.min(canvas.height - player2.radius, player2.y));
+  }
+
+  function drawPlayer1() {
+    ctx.fillStyle = player1.color;
+    ctx.beginPath();
+    ctx.moveTo(player1.x + player1.size / 2, player1.y);
+    ctx.lineTo(player1.x, player1.y + player1.size);
+    ctx.lineTo(player1.x + player1.size, player1.y + player1.size);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawPlayer2() {
+    ctx.fillStyle = player2.color;
+    ctx.beginPath();
+    ctx.arc(player2.x, player2.y, player2.radius, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawBullets() {
+    bullets1.forEach(b => {
+      ctx.fillStyle = b.color;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    bullets2.forEach(b => {
+      ctx.fillStyle = b.color;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  function drawScore() {
+    ctx.font = `18px Arial`;
+    ctx.fillStyle = 'black';
+    ctx.textAlign = 'center';
+    ctx.fillText(`Green: ${score1} | Orange: ${score2}`, canvas.width / 2, 40);
+  }
+
+  function drawHealthBars() {
+    const barWidth = 150;
+    const barHeight = 20;
+    const margin = 20;
+
+    ctx.font = `14px Arial`;
+    ctx.textBaseline = 'bottom';
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'black';
+    ctx.fillText(`HP`, margin, margin - 1);
+
+    ctx.fillStyle = 'grey';
+    ctx.fillRect(margin, margin, barWidth, barHeight);
+    ctx.fillStyle = 'green';
+    const player1HealthWidth = (player1.health / maxHealth) * barWidth;
+    ctx.fillRect(margin, margin, player1HealthWidth, barHeight);
+    ctx.strokeStyle = 'black';
+    ctx.strokeRect(margin, margin, barWidth, barHeight);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = 'black';
+    ctx.fillText(`HP`, canvas.width - margin, margin - 1);
+
+    ctx.fillStyle = 'grey';
+    ctx.fillRect(canvas.width - barWidth - margin, margin, barWidth, barHeight);
+    ctx.fillStyle = 'orange';
+    const player2HealthWidth = (player2.health / maxHealth) * barWidth;
+    ctx.fillRect(canvas.width - barWidth - margin, margin, player2HealthWidth, barHeight);
+    ctx.strokeStyle = 'black';
+    ctx.strokeRect(canvas.width - barWidth - margin, margin, barWidth, barHeight);
+  }
+
+  function showStartScreen() {
+    ctx.fillStyle = 'black';
+    ctx.font = '30px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText("Click to Start", canvas.width / 2, canvas.height / 2);
+  }
+
+  function showWinner() {
+    let winner = "";
+    if (player1.health <= 0) {
+      winner = "Player 2 Wins!";
+    } else if (player2.health <= 0) {
+      winner = "Player 1 Wins!";
+    }
+    ctx.fillStyle = 'black';
+    ctx.font = '30px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText(winner, canvas.width / 2, canvas.height / 2 - 20);
+    ctx.font = '20px Arial';
+    ctx.fillText("Click to Continue", canvas.width / 2, canvas.height / 2 + 20);
+  }
+
+  function startGame() {
+    gameStarted = true;
+    gameOver = false;
+  }
+
+  function nextRound() {
+  player1.health = maxHealth;
+  player2.health = maxHealth;
+
+  // Center vertically and set horizontally left and right at a good offset
+  player1.x = 100;
+  player1.y = canvas.height / 2 - player1.size / 2;
+
+  player2.x = canvas.width - 100;
+  player2.y = canvas.height / 2;
+
+  bullets1.length = 0;
+  bullets2.length = 0;
+  roundOver = false;
+  gameOver = false;
+}
+
+
+  function increasePlayerSize(player) {
+    if (player.size) {
+      wins1++;
+      player.size = originalPlayer1Size + (originalPlayer1Size * 0.15 * wins1);
+      player.x = Math.max(0, Math.min(canvas.width - player.size, player.x));
+      player.y = canvas.height / 2 - player.size / 2;
+    } else if (player.radius) {
+      wins2++;
+      player.radius = originalPlayer2Radius + (originalPlayer2Radius * 0.15 * wins2);
+      player.x = Math.max(player.radius, Math.min(canvas.width - player.radius, player.x));
+      player.y = canvas.height / 2;
+    }
+  }
+
+  function gameLoop() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (!gameStarted) {
+      showStartScreen();
+    } else if (gameOver) {
+      showWinner();
+      drawScore();
+    } else {
+      updatePlayers();
+      updateBullets();
+      drawPlayer1();
+      drawPlayer2();
+      drawBullets();
+      drawScore();
+      drawHealthBars();
+
+      if (!roundOver) {
+        if (player1.health <= 0) {
+          score2 += 5;
+          increasePlayerSize(player2);
+          roundOver = true;
+          gameOver = true;
+        } else if (player2.health <= 0) {
+          score1 += 5;
+          increasePlayerSize(player1);
+          roundOver = true;
+          gameOver = true;
+        }
+      }
+    }
+
+    requestAnimationFrame(gameLoop);
+  }
+
+  gameLoop();
+</script>
+
+</body>
+</html>
